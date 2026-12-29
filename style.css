@@ -64,6 +64,7 @@ button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-act
 .etape svg{width:38px;height:38px;fill:none;stroke:var(--c);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;grid-row:span 3}
 .etape h3{font-size:22px;color:var(--c)}.etape h3 span{font-weight:400;color:var(--gris);font-size:17px}
 .etape p,.etape textarea,.etape .liens{grid-column:2}
+.etape .choix{grid-column:2;list-style:none;margin:0;padding:0}.choix li{padding:9px 0;border-top:1px solid var(--filet)}.choix li:first-child{border-top:0;padding-top:2px}.choix span{color:var(--gris);white-space:nowrap}
 .liens{display:flex;flex-wrap:wrap;gap:0 18px}
 a{color:var(--c);display:inline-flex;align-items:center;min-height:44px;text-underline-offset:3px;font-weight:600}
 textarea,.champ{width:100%;border:1px solid #7C8B90;border-radius:8px;background:#fff;padding:11px 13px;display:block}

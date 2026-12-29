@@ -13,7 +13,9 @@ const dessin = e => `<svg class="dess" viewBox="0 0 240 110" aria-hidden="true">
 /* ---------- mémoire de l'appareil ---------- */
 const CLE = "v5s.journal";
 let plein = false, J = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch { return {}; } })();
-J.pays ??= {}; J.nom ??= ""; J.depart ??= "Maison";
+J.pays ??= {};
+for (const s of Object.values(J.pays)) for (const [a, b] of [["t:Emprunter ou acheter le livre", "t:Choisir un livre, l'emprunter ou l'acheter"], ["t:Trouver le film : location, médiathèque ou plateforme", "t:Choisir le film et le trouver : location, médiathèque ou plateforme"]]) if (s.ok?.[a]) { s.ok[b] = true; delete s.ok[a]; }   // tâches renommées en v2
+J.nom ??= ""; J.depart ??= "Maison";
 const garde = () => { try { localStorage.setItem(CLE, JSON.stringify(J)); plein = false; } catch { if (!plein) { plein = true; alert("L'appareil refuse d'enregistrer. Vos notes seront perdues à la fermeture : vérifiez que la navigation privée est désactivée."); } } };
 const etat = id => J.pays[id] || {};                       // lecture
 const note = id => J.pays[id] ??= {};                      // écriture
@@ -27,11 +29,12 @@ const ETAPES = [
   ["boire", "Dans la tasse", "boire", '<path d="M7 12h20v10c0 6-4 9-10 9S7 28 7 22zM27 15c8-1 8 10 0 9M5 34h25M14 7V4M20 7V4"/>'],
   ["ecouter", "En musique", "écouter", '<path d="M14 28V8l17-3v20"/><circle cx="10" cy="28" r="4"/><circle cx="27" cy="25" r="4"/>'],
   ["regarder", "Au cinéma", "regarder", '<path d="M4 14h30v18H4zM4 14l2-7 28-1v8M12 7l-3 7M21 7l-3 7M30 6l-3 8"/>'],
+  ["arte", "Sur ARTE", "découvrir", '<path d="M4 7h30v20H4zM13 33h12M19 27v6M16 12l8 5-8 5z"/>'],
   ["voir", "Au casque", "voir", '<path d="M5 13h28v14h-9l-5-5-5 5H5zM9 13c2-6 18-6 20 0"/>'],
   ["sentir", "Au bon moment", "sentir", '<path d="M12 17h14v13c0 2-1 3-3 3h-8c-2 0-3-1-3-3zM15 17v-5h8v5M23 9h4M30 5v.1M31 9v.1M30 13v.1"/>']
 ];
 const COMMUN = [
-  [14, "Emprunter ou acheter le livre"], [7, "Trouver le film : location, médiathèque ou plateforme"], [7, "Commander le parfum, les mouillettes et les sachets refermables"],
+  [14, "Choisir un livre, l'emprunter ou l'acheter"], [7, "Choisir le film et le trouver : location, médiathèque ou plateforme"], [7, "Commander le parfum, les mouillettes et les sachets refermables"],
   [3, "Repérer la vidéo à 360° dans le casque et la garder en favori"], [2, "Faire les courses"], [0, "Charger le casque et l'enceinte"],
   [0, "Préparer la mouillette et la garder dans son sachet"], [0, "Installer la lumière et la table"], [0, "Mettre le téléphone en mode avion et présenter le billet"]
 ];
@@ -125,7 +128,7 @@ $("#zoom").onclick = e => { const z = e.target.closest("button")?.dataset.z; if 
 const jour = (d, n = 0) => { const [a, m, j] = d.split("-").map(Number); return new Date(a, m - 1, j - n); };
 const auj = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
 const reste = d => Math.round((jour(d) - auj()) / 864e5);
-const enLettres = (d, o = { weekday: "long", day: "numeric", month: "long" }) => d.toLocaleDateString("fr-FR", o);
+const enLettres = (d, o = { weekday: "long", day: "numeric", month: "long" }) => d.toLocaleDateString("fr-FR", o).replace(/\b1 (?=[a-z])/, "1er ");
 const compte = d => { const n = reste(d); return n > 1 ? `Départ dans ${n} jours` : n === 1 ? "Départ demain" : n === 0 ? "Départ ce soir" : "La date est passée"; };
 
 /* ---------- le quai ---------- */
@@ -159,10 +162,13 @@ const fiche = () => {
   <div class="corps" role="tabpanel">${{ soiree, prep, retour }[onglet](p, e, etat(sel))}</div>`, couleur(sel));
 };
 const lien = ([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
-const soiree = (p, e, s) => ETAPES.map(([k, quand, verbe, ico], i) => {
+const choix = l => `<ul class="choix">${l.map(([t, ...u]) => `<li><p>${t}</p>${u.map(lien).join("")}</li>`).join("")}</ul>`;
+const enLigne = ([, , fin]) => !fin || jour(fin) >= auj();      // ARTE retire ses programmes : on n'affiche que ceux encore visibles
+const surArte = l => `<ul class="choix">${l.filter(enLigne).map(([t, u, fin, x]) => `<li>${lien([t, `https://www.arte.tv/fr/videos/${u}/`])}<p>${x}${fin ? ` <span>Jusqu'au ${enLettres(jour(fin), { day: "numeric", month: "long", year: "numeric" })}.</span>` : ""}</p></li>`).join("")}</ul>`;
+const soiree = (p, e, s) => (e ? '<p class="aide">Plusieurs idées par étape : piochez celle qui vous tente ce soir.</p>' : "") + ETAPES.map(([k, quand, verbe, ico], i) => {
   const vr = `https://www.youtube.com/results?search_query=${encodeURIComponent(e?.vr || p.n + " 360 VR")}`;
-  const liens = [...(e ? e[k].slice(1) : []), ...(k === "voir" ? [["Chercher la vidéo sur YouTube", vr]] : [])];
-  return `<section class="etape"><svg viewBox="0 0 38 38" aria-hidden="true">${ico}</svg><h3>${quand} <span>${verbe}</span></h3>${e ? `<p>${e[k][0]}${k === "sentir" && e.he ? " Pas d'huile essentielle en cas d'asthme, de grossesse, ou près d'un jeune enfant ou d'un animal." : ""}</p>` : `<textarea data-mien="${k}" rows="2" aria-label="${quand} : ${verbe}" placeholder="${["Un roman, un récit, une BD", "Un plat simple à cuisiner", "Une boisson, puis une infusion", "Un album ou un artiste", "Un film du pays", "Une balade à 360°", "Une épice, une fleur, un bois"][i]}">${esc(s.mien?.[k])}</textarea>`}${liens.length ? `<div class="liens">${liens.map(lien).join("")}</div>` : ""}</section>`;
+  const liens = [...(e && !Array.isArray(e[k][0]) ? e[k].slice(1) : []), ...(k === "arte" ? [[e ? "Voir tout ce qu'ARTE propose sur ce pays" : "Chercher ce pays sur ARTE", `https://www.arte.tv/fr/search/?q=${encodeURIComponent(p.n.toLowerCase())}`]] : []), ...(k === "voir" ? [["Chercher la vidéo sur YouTube", vr]] : [])];
+  return `<section class="etape"><svg viewBox="0 0 38 38" aria-hidden="true">${ico}</svg><h3>${quand} <span>${verbe}</span></h3>${e && k === "arte" ? surArte(e.arte) : e && Array.isArray(e[k][0]) ? choix(e[k]) : e ? `<p>${e[k][0]}${k === "sentir" && e.he ? " Pas d'huile essentielle en cas d'asthme, de grossesse, ou près d'un jeune enfant ou d'un animal." : ""}</p>` : `<textarea data-mien="${k}" rows="2" aria-label="${quand} : ${verbe}" placeholder="${["Un roman, un récit, une BD", "Un plat simple à cuisiner", "Une boisson, puis une infusion", "Un album ou un artiste", "Un film du pays", "Un documentaire, une émission", "Une balade à 360°", "Une épice, une fleur, un bois"][i]}">${esc(s.mien?.[k])}</textarea>`}${liens.length ? `<div class="liens">${liens.map(lien).join("")}</div>` : ""}</section>`;
 }).join("") + (e ? `<section class="bloc"><h3>Pour s'immerger</h3><dl class="amb">${Object.entries(e.ambiance).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></section>` : "")
   + `<section class="bloc"><label for="idee"><h3>${e ? "Mes idées pour cette escale" : "L'ambiance"}</h3></label><textarea id="idee" data-champ="idee" placeholder="${e ? "Un livre, une recette, un morceau à essayer" : "Lumière, sons, tissus, trois mots de la langue, un geste"}">${esc(s.idee)}</textarea></section>
   <button class="go" data-onglet="prep">Préparer ce voyage</button>`;
