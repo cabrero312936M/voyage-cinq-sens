@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le voyage à cinq sens</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cinq sens">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#13212E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section id="mer" aria-label="Carte du monde">
+    <canvas id="carte"></canvas>
+    <div id="legende" aria-hidden="true"><span class="l1">Escale prête</span><span class="l2">Commencée</span><span class="l3">Déjà voyagé</span><span class="l4">À préparer</span></div>
+    <div id="zoom">
+      <button data-z="1.7" aria-label="Agrandir la carte">+</button>
+      <button data-z="0.59" aria-label="Réduire la carte">−</button>
+      <button data-z="0" aria-label="Voir le monde entier"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg></button>
+    </div>
+  </section>
+  <section id="quai"></section>
+  <aside id="fiche" hidden></aside>
+</main>
+<dialog id="billet"></dialog>
+<script src="carte.js"></script>
+<script src="escales.js"></script>
+<script src="app.js"></script>
+<script>try { navigator.serviceWorker?.register("sw.js").catch(() => {}); } catch {}</script>
+</body>
+</html>
