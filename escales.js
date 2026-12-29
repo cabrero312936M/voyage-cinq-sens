@@ -1,4 +1,4 @@
-// Les escales préparées. Pour en ajouter une : copier un bloc, clé = code du pays sur 2 lettres (voir carte.js).
+// Les 12 premières escales, écrites à la main. Les 183 autres sont dans monde.js (généré par outils/monde/construire.py).
 // c = couleur sombre de la fiche, s = couleur « allumée » sur la carte, d = dessin (viewBox 240 x 110, trait de sol compris).
 // gouter, boire, voir, sentir : [texte, [libellé du lien, adresse], ...]. lire, ecouter, regarder : une liste de 3 ou 4 de ces choix.
 // arte : [titre, numéro et nom dans l'adresse arte.tv, dernier jour en ligne ou "", description]. Passé ce jour, la ligne disparaît toute seule.

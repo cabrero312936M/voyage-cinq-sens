@@ -19,9 +19,9 @@ J.nom ??= ""; J.depart ??= "Maison";
 const garde = () => { try { localStorage.setItem(CLE, JSON.stringify(J)); plein = false; } catch { if (!plein) { plein = true; alert("L'appareil refuse d'enregistrer. Vos notes seront perdues à la fermeture : vérifiez que la navigation privée est désactivée."); } } };
 const etat = id => J.pays[id] || {};                       // lecture
 const note = id => J.pays[id] ??= {};                      // écriture
-const aDuContenu = s => !!(s.date || s.idee || s.souvenir || s.note || s.plus?.length || Object.values(s.mien || {}).some(Boolean) || Object.values(s.ok || {}).some(Boolean));
-const statut = id => etat(id).fait ? "fait" : E[id] ? "pret" : aDuContenu(etat(id)) ? "debut" : "vide";
-const couleur = id => E[id]?.c || "#3D4F5C";
+const statut = id => etat(id).fait ? "fait" : etat(id).date && reste(etat(id).date) >= 0 ? "prevu" : "pret";
+const marque = p => statut(p.id) !== "pret";                // départ prévu ou voyage fait : toujours visible sur la carte
+const couleur = id => E[id].c;
 
 const ETAPES = [
   ["lire", "Avant de partir", "lire", '<path d="M4 6c5-2 11-1 15 2 4-3 10-4 15-2v24c-5-2-11-1-15 2-4-3-10-4-15-2zM19 8v24"/>'],
@@ -45,7 +45,7 @@ C.forEach(p => { p.path = new Path2D(p.s); tout.addPath(p.path); });
 let L = 0, H = 0, vue = { x: 1000, y: 465, k: 0 }, sel = null, zone = "", anim = null, sale = true;
 const ENCLAVES = ["VA", "SM", "MC", "LI", "AD"], calme = matchMedia("(prefers-reduced-motion:reduce)");
 const kMin = () => Math.min(L / 1960, H / 900), petit = p => p.r * vue.k < (p.v ? 3.5 : 5);
-const pointVisible = p => petit(p) && (!p.v || vue.k > (ENCLAVES.includes(p.id) ? 3 : 1.3) || statut(p.id) !== "vide");
+const pointVisible = p => petit(p) && (!p.v || vue.k > (ENCLAVES.includes(p.id) ? 3 : 1.3) || marque(p));
 const borne = v => { v.k = Math.max(kMin(), Math.min(26, v.k)); const w = L / 2 / v.k, h = H / 2 / v.k; v.x = w > 980 ? 1000 : Math.max(20 + w, Math.min(1980 - w, v.x)); v.y = h > 440 ? 465 : Math.max(25 + h, Math.min(905 - h, v.y)); return v; };
 const aller = (x, y, largeur, ms = 900) => {
   const b = borne({ x, y, k: Math.min(L, H * 1.4) / largeur });
@@ -55,7 +55,8 @@ const aller = (x, y, largeur, ms = 900) => {
 const monde = () => aller(1000, 465, 1e5, 700);
 const versPays = p => aller(p.x, p.y, Math.max(170, p.r * 9));
 const ecran = p => [(p.x - vue.x) * vue.k + L / 2, (p.y - vue.y) * vue.k + H / 2];
-const teinte = p => { const s = statut(p.id); return s === "vide" ? "#40566A" : s === "debut" ? "#9C7A52" : E[p.id]?.s || "#F0963A"; };
+const teinte = p => E[p.id].s;
+const NOMS = [...C].sort((a, b) => b.r - a.r), largeurs = {};   // les grands pays écrivent leur nom en premier
 
 const dessine = () => {
   const r = Math.min(devicePixelRatio || 1, 2), k = vue.k, px = 10 / k;
@@ -64,28 +65,31 @@ const dessine = () => {
   g.strokeStyle = "#1C2F3F"; g.lineWidth = px; g.beginPath();
   for (let x = 0; x <= 20000; x += 1000) { g.moveTo(x, -9000); g.lineTo(x, 19000); } for (let y = -9000; y <= 19000; y += 1000) { g.moveTo(0, y); g.lineTo(20000, y); } g.stroke();
   g.lineJoin = "round"; g.fillStyle = "#2B3D4C"; g.fill(terres, "evenodd");
-  const allumes = [];
-  C.forEach(p => { const v = statut(p.id) === "vide"; if (!v) allumes.push(p); g.globalAlpha = zone && p.c !== zone ? .45 : 1; g.fillStyle = v ? "#40566A" : teinte(p); g.fill(p.path, "evenodd"); });
+  C.forEach(p => { g.globalAlpha = zone && p.c !== zone ? .3 : .86; g.fillStyle = teinte(p); g.fill(p.path, "evenodd"); });
   g.globalAlpha = 1; g.strokeStyle = "#13212E"; g.lineWidth = Math.min(1.1, .5 + k * .12) * px; g.stroke(tout);
   if (sel) { g.strokeStyle = "#fff"; g.lineWidth = 2.6 * px; g.stroke(PAR[sel].path); }
   g.setTransform(r, 0, 0, r, 0, 0);
-  // halo : l'escale prête éclaire autour d'elle, comme une fenêtre la nuit
+  // halo : un départ prévu éclaire autour de lui, comme une fenêtre la nuit
   g.globalCompositeOperation = "lighter";
-  allumes.forEach(p => { if (zone && p.c !== zone || p.id === sel || statut(p.id) === "debut") return; const [x, y] = ecran(p), R = Math.max(26, Math.min(170, p.r * k * 1.9)), d = g.createRadialGradient(x, y, 0, x, y, R); d.addColorStop(0, teinte(p) + "55"); d.addColorStop(1, teinte(p) + "00"); g.fillStyle = d; g.fillRect(x - R, y - R, 2 * R, 2 * R); });
+  C.forEach(p => { if (statut(p.id) !== "prevu" || p.id === sel) return; const [x, y] = ecran(p), R = Math.max(26, Math.min(170, p.r * k * 1.9)), d = g.createRadialGradient(x, y, 0, x, y, R); d.addColorStop(0, teinte(p) + "55"); d.addColorStop(1, teinte(p) + "00"); g.fillStyle = d; g.fillRect(x - R, y - R, 2 * R, 2 * R); });
   g.globalCompositeOperation = "source-over";
   C.forEach(p => {
     const choisi = p.id === sel; if (!pointVisible(p) && !(choisi && petit(p))) return;
     const [x, y] = ecran(p); if (x < -20 || y < -20 || x > L + 20 || y > H + 20) return;
-    g.beginPath(); g.arc(x, y, choisi ? 9 : statut(p.id) === "vide" ? 3.5 : 6, 0, 7); g.fillStyle = teinte(p); g.fill(); g.strokeStyle = choisi ? "#fff" : "#13212E"; g.lineWidth = choisi ? 2.5 : 1.2; g.stroke();
+    g.beginPath(); g.arc(x, y, choisi ? 9 : 4.5, 0, 7); g.fillStyle = teinte(p); g.fill(); g.strokeStyle = choisi ? "#fff" : "#13212E"; g.lineWidth = choisi ? 2.5 : 1.2; g.stroke();
   });
   g.textAlign = "center"; g.lineJoin = "round"; g.font = "600 14px Figtree, sans-serif";
-  allumes.forEach(p => {
+  const places = [];
+  [...NOMS.filter(marque), ...NOMS.filter(p => !marque(p))].forEach(p => {
     const [x, y] = ecran(p); if (x < -60 || y < -60 || x > L + 60 || y > H + 60) return;
-    const R = Math.max(7, Math.min(p.r * k * .6, 60));
+    const m = marque(p);
+    if (statut(p.id) === "prevu") { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = "#F0963A"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); }
     if (etat(p.id).fait) { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = "#fff"; g.fill(); g.strokeStyle = couleur(p.id); g.lineWidth = 2.6; g.lineCap = "round"; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x - 1, y + 4); g.lineTo(x + 5, y - 4); g.stroke(); }
     if (p.id === sel) return;
-    const dessus = p.id === "CU" && k < 2, ty = dessus ? y - R - 6 : y + Math.max(R, etat(p.id).fait ? 13 : 0) + 15;
-    const l = g.measureText(p.n).width / 2, tx = Math.max(l + 6, Math.min(L - l - 6, x));
+    const l = largeurs[p.id] ??= g.measureText(p.n).width / 2, bas = m || pointVisible(p);
+    if (!m && (zone && p.c !== zone || (p.r * k < l * .62 && !(k > 5 && bas)))) return;                // pas la place d'écrire
+    const ty = y + (bas ? 26 : 5), tx = Math.max(l + 6, Math.min(L - l - 6, x)), b = [tx - l - 4, ty - 15, tx + l + 4, ty + 6];
+    if (places.some(q => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1])) return; places.push(b);
     g.strokeStyle = "#13212E"; g.lineWidth = 4; g.strokeText(p.n, tx, ty); g.fillStyle = "#fff"; g.fillText(p.n, tx, ty);
   });
 };
@@ -102,7 +106,7 @@ new ResizeObserver(() => { const avant = L + "x" + H; mesure(); if (L + "x" + H 
 
 const paysSous = (x, y) => {
   let best = null, dm = 16;
-  C.forEach(p => { if (!pointVisible(p) && !(E[p.id] && p.r * vue.k < 25)) return; const [a, b] = ecran(p), d = Math.hypot(a - x, b - y); if (d < dm) { dm = d; best = p; } });
+  C.forEach(p => { if (!pointVisible(p)) return; const [a, b] = ecran(p), d = Math.hypot(a - x, b - y); if (d < dm) { dm = d; best = p; } });
   if (best) return best;
   const X = ((x - L / 2) / vue.k + vue.x) * 10, Y = ((y - H / 2) / vue.k + vue.y) * 10; g.setTransform(1, 0, 0, 1, 0, 0);
   if ((best = C.find(p => g.isPointInPath(p.path, X, Y, "evenodd")))) return best;
@@ -137,16 +141,15 @@ const quai = () => {
   const n = Object.keys(E).length, faits = C.filter(p => etat(p.id).fait).length;
   $("#quai").innerHTML = `<div class="tete"><h1>Le voyage à cinq sens</h1><input id="cherche" type="search" placeholder="Chercher un pays" aria-label="Chercher un pays" autocomplete="off" value="${esc(cherche)}">
   <button class="rond" data-a="carnet">Carnet${faits ? ` (${faits})` : ""}</button><button class="rond plein" data-a="hasard">Surprenez-moi</button></div>
-  <div class="filtres" role="group" aria-label="Continents"><button data-zone="" aria-pressed="${!zone}">Le monde (${n} escales prêtes)</button>${Object.entries(CONT).map(([k, t]) => `<button data-zone="${k}" aria-pressed="${zone === k}">${t}</button>`).join("")}</div><div class="cartes" id="cartes"></div>`;
+  <div class="filtres" role="group" aria-label="Continents"><button data-zone="" aria-pressed="${!zone}">Le monde (${n} escales)</button>${Object.entries(CONT).map(([k, t]) => `<button data-zone="${k}" aria-pressed="${zone === k}">${t}</button>`).join("")}</div><div class="cartes" id="cartes"></div>`;
   liste();
 };
-const vignette = p => { const e = E[p.id], s = etat(p.id); return `<button class="esc" style="--c:${e.c}" data-pays="${p.id}">${dessin(e)}${s.fait ? '<span class="fait" aria-label="Déjà voyagé">✓</span>' : ""}<b${p.n.length > 12 ? ' class="long"' : ""}>${p.n}</b><small>${!s.fait && s.date && reste(s.date) >= 0 ? compte(s.date) : maj(e.ville)}</small></button>`; };
+const vignette = p => { const e = E[p.id], s = etat(p.id); return `<button class="esc${p.n.length > 17 ? " deux" : ""}" style="--c:${e.c}" data-pays="${p.id}">${dessin(e)}${drapeau(p, 30)}${s.fait ? '<span class="fait" aria-label="Déjà voyagé">✓</span>' : ""}<b${p.n.length > 12 ? ' class="long"' : ""}>${p.n}</b><small>${!s.fait && s.date && reste(s.date) >= 0 ? compte(s.date) : maj(e.ville)}</small></button>`; };
 const maj = t => t[0].toUpperCase() + t.slice(1);
-const petite = p => `<button class="pays" data-pays="${p.id}">${drapeau(p)}<span>${p.n}</span></button>`;
 const liste = () => {
   const q = plat(cherche), ok = p => q ? (" " + plat(p.n) + " " + plat(p.cap)).includes(" " + q) : !zone || p.c === zone;
-  const l = C.filter(ok).sort(ALPHA), pr = l.filter(p => E[p.id]), au = l.filter(p => !E[p.id]), vus = q || zone ? au : au.filter(p => statut(p.id) !== "vide");
-  $("#cartes").innerHTML = pr.map(vignette).join("") + vus.map(petite).join("") || `<p class="vide">Aucun pays ne correspond à « ${esc(cherche)} ».</p>`;
+  const l = C.filter(ok).sort((a, b) => (statut(b.id) === "prevu") - (statut(a.id) === "prevu") || ALPHA(a, b));   // les départs prévus d'abord
+  $("#cartes").innerHTML = l.map(vignette).join("") || `<p class="vide">Aucun pays ne correspond à « ${esc(cherche)} ».</p>`;
   $("#cartes").scrollLeft = 0;
 };
 
@@ -157,29 +160,29 @@ const poser = (html, c) => { const f = $("#fiche"), neuf = f.hidden; f.style.set
 const ouvrir = (id, o = "soiree") => { sel = id; onglet = o; fiche(); $("#fiche").scrollTop = 0; versPays(PAR[id]); sale = true; };
 const fiche = () => {
   const p = PAR[sel], e = E[sel];
-  poser(`<header class="haut ${e ? "" : "nu"}"><div class="barre"><button data-a="fermer">Retour à la carte</button>${drapeau(p, 48)}</div>${e ? dessin(e) : ""}<h2>${e ? e.titre : p.n}</h2><p>${e ? e.intro : "Cette escale est à préparer. Vos idées la feront apparaître sur la carte."}</p></header>
+  poser(`<header class="haut"><div class="barre"><button data-a="fermer">Retour à la carte</button>${drapeau(p, 48)}</div>${dessin(e)}<h2>${e.titre}</h2><p>${e.intro}</p></header>
   <div class="onglets" role="tablist">${[["soiree", "La soirée"], ["prep", "Préparer"], ["retour", "Au retour"]].map(([k, t]) => `<button role="tab" data-onglet="${k}" aria-selected="${k === onglet}">${t}</button>`).join("")}</div>
   <div class="corps" role="tabpanel">${{ soiree, prep, retour }[onglet](p, e, etat(sel))}</div>`, couleur(sel));
 };
 const lien = ([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
 const choix = l => `<ul class="choix">${l.map(([t, ...u]) => `<li><p>${t}</p>${u.map(lien).join("")}</li>`).join("")}</ul>`;
 const enLigne = ([, , fin]) => !fin || jour(fin) >= auj();      // ARTE retire ses programmes : on n'affiche que ceux encore visibles
-const surArte = l => `<ul class="choix">${l.filter(enLigne).map(([t, u, fin, x]) => `<li>${lien([t, `https://www.arte.tv/fr/videos/${u}/`])}<p>${x}${fin ? ` <span>Jusqu'au ${enLettres(jour(fin), { day: "numeric", month: "long", year: "numeric" })}.</span>` : ""}</p></li>`).join("")}</ul>`;
-const soiree = (p, e, s) => (e ? '<p class="aide">Plusieurs idées par étape : piochez celle qui vous tente ce soir.</p>' : "") + ETAPES.map(([k, quand, verbe, ico], i) => {
-  const vr = `https://www.youtube.com/results?search_query=${encodeURIComponent(e?.vr || p.n + " 360 VR")}`;
-  const liens = [...(e && !Array.isArray(e[k][0]) ? e[k].slice(1) : []), ...(k === "arte" ? [[e ? "Voir tout ce qu'ARTE propose sur ce pays" : "Chercher ce pays sur ARTE", `https://www.arte.tv/fr/search/?q=${encodeURIComponent(p.n.toLowerCase())}`]] : []), ...(k === "voir" ? [["Chercher la vidéo sur YouTube", vr]] : [])];
-  return `<section class="etape"><svg viewBox="0 0 38 38" aria-hidden="true">${ico}</svg><h3>${quand} <span>${verbe}</span></h3>${e && k === "arte" ? surArte(e.arte) : e && Array.isArray(e[k][0]) ? choix(e[k]) : e ? `<p>${e[k][0]}${k === "sentir" && e.he ? " Pas d'huile essentielle en cas d'asthme, de grossesse, ou près d'un jeune enfant ou d'un animal." : ""}</p>` : `<textarea data-mien="${k}" rows="2" aria-label="${quand} : ${verbe}" placeholder="${["Un roman, un récit, une BD", "Un plat simple à cuisiner", "Une boisson, puis une infusion", "Un album ou un artiste", "Un film du pays", "Un documentaire, une émission", "Une balade à 360°", "Une épice, une fleur, un bois"][i]}">${esc(s.mien?.[k])}</textarea>`}${liens.length ? `<div class="liens">${liens.map(lien).join("")}</div>` : ""}</section>`;
-}).join("") + (e ? `<section class="bloc"><h3>Pour s'immerger</h3><dl class="amb">${Object.entries(e.ambiance).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></section>` : "")
-  + `<section class="bloc"><label for="idee"><h3>${e ? "Mes idées pour cette escale" : "L'ambiance"}</h3></label><textarea id="idee" data-champ="idee" placeholder="${e ? "Un livre, une recette, un morceau à essayer" : "Lumière, sons, tissus, trois mots de la langue, un geste"}">${esc(s.idee)}</textarea></section>
+const surArte = l => `<ul class="choix">${l.map(([t, u, fin, x]) => `<li>${lien([t, `https://www.arte.tv/fr/videos/${u}/`])}<p>${x}${fin ? ` <span>Jusqu'au ${enLettres(jour(fin), { day: "numeric", month: "long", year: "numeric" })}.</span>` : ""}</p></li>`).join("")}</ul>`;
+const soiree = (p, e, s) => '<p class="aide">Plusieurs idées par étape : piochez celle qui vous tente ce soir.</p>' + ETAPES.map(([k, quand, verbe, ico]) => {
+  const vr = `https://www.youtube.com/results?search_query=${encodeURIComponent(e.vr)}`, l = k === "arte" ? e.arte.filter(enLigne) : e[k], mien = s.mien?.[k];
+  const liens = [...(l.length && !Array.isArray(l[0]) ? l.slice(1) : []), ...(k === "arte" ? [["Voir tout ce qu'ARTE propose sur ce pays", `https://www.arte.tv/fr/search/?q=${encodeURIComponent(p.n.toLowerCase())}`]] : []), ...(k === "voir" ? [["Chercher la vidéo sur YouTube", vr]] : [])];
+  return `<section class="etape"><svg viewBox="0 0 38 38" aria-hidden="true">${ico}</svg><h3>${quand} <span>${verbe}</span></h3>${k === "arte" ? (l.length ? surArte(l) : "<p>Je n'ai rien trouvé d'adapté à une soirée. ARTE renouvelle souvent ses programmes : cherchez ci-dessous.</p>") : Array.isArray(l[0]) ? choix(l) : l.length ? `<p>${l[0]}${k === "sentir" && e.he ? " Pas d'huile essentielle en cas d'asthme, de grossesse, ou près d'un jeune enfant ou d'un animal." : ""}</p>` : `<textarea data-mien="${k}" rows="2" aria-label="${quand} : ${verbe}" placeholder="Votre trouvaille">${esc(mien)}</textarea>`}${mien && l.length ? `<p class="mien">Votre idée : ${esc(mien)}</p>` : ""}${liens.length ? `<div class="liens">${liens.map(lien).join("")}</div>` : ""}</section>`;
+}).join("") + `<section class="bloc"><h3>Pour s'immerger</h3><dl class="amb">${Object.entries(e.ambiance).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl></section>`
+  + `<section class="bloc"><label for="idee"><h3>Mes idées pour cette escale</h3></label><textarea id="idee" data-champ="idee" placeholder="Un livre, une recette, un morceau à essayer">${esc(s.idee)}</textarea></section>
   <button class="go" data-onglet="prep">Préparer ce voyage</button>`;
 
 const coche = (cle, texte, s, libre) => `<label class="coche"><input type="checkbox" data-coche="${esc(cle)}" ${s.ok?.[cle] ? "checked" : ""}><span>${esc(texte)}</span>${libre != null ? `<button class="ote" data-ote="${libre}" aria-label="Retirer ${esc(texte)}">×</button>` : ""}</label>`;
 const prep = (p, e, s) => {
-  const t = [...COMMUN, ...(e?.prep || [])].sort((a, b) => b[0] - a[0]), jours = [...new Set(t.map(x => x[0]))];
+  const t = [...COMMUN, ...e.prep].sort((a, b) => b[0] - a[0]), jours = [...new Set(t.map(x => x[0]))];
   const quand = n => { const rel = n === 0 ? "Le jour du départ" : n === 1 ? "La veille" : n === 7 ? "Une semaine avant" : n === 14 ? "Deux semaines avant" : `${n} jours avant`; return s.date ? `${rel}, ${enLettres(jour(s.date, n))}` : rel; };
   const oublie = n => s.date && !s.fait && jour(s.date, n) < auj() && t.some(x => x[0] === n && !s.ok?.["t:" + x[1]]);
   return `<section class="bloc"><h3><label for="date">La date du départ</label></h3>${s.date ? `<p class="jours">${s.fait ? "Voyage terminé" : compte(s.date)}</p>` : `<p class="aide">Choisissez un soir : chaque étape recevra sa date.</p>`}<input class="champ" type="date" id="date" value="${esc(s.date)}"><button class="go" data-a="billet">Voir mon billet d'avion</button></section>
-  <section class="bloc"><h3>Liste de courses</h3>${e ? `<p class="aide">Pour 1 à 2 personnes.</p>` + Object.entries(e.courses).map(([k, l]) => `<h4>${k}</h4><div>${l.map(x => coche("c:" + x, x, s)).join("")}</div>`).join("") + "<h4>J'ajoute</h4>" : ""}<div>${(s.plus || []).map((x, i) => coche("p:" + x, x, s, i)).join("")}</div>
+  <section class="bloc"><h3>Liste de courses</h3><p class="aide">Pour 1 à 2 personnes.</p>${Object.entries(e.courses).map(([k, l]) => `<h4>${k}</h4><div>${l.map(x => coche("c:" + x, x, s)).join("")}</div>`).join("")}<h4>J'ajoute</h4><div>${(s.plus || []).map((x, i) => coche("p:" + x, x, s, i)).join("")}</div>
   <form class="ligne" id="ajout"><input class="champ" name="x" maxlength="80" autocomplete="off" aria-label="Article à ajouter" placeholder="Un article à ajouter"><button class="go">Ajouter</button></form></section>
   <section class="bloc"><h3>Le compte à rebours</h3><div>${jours.map(n => `<p class="quand ${oublie(n) ? "retard" : ""}">${quand(n)}${oublie(n) ? " (à rattraper)" : ""}</p>${t.filter(x => x[0] === n).map(x => coche("t:" + x[1], x[1], s)).join("")}`).join("")}</div></section>`;
 };
@@ -223,11 +226,11 @@ const importer = async f => {
 
 /* ---------- le billet ---------- */
 const billet = () => {
-  const p = PAR[sel], e = E[sel], s = etat(sel), d = $("#billet"), v = e ? e.billet || maj(e.ville) : p.cap; d.style.setProperty("--c", couleur(sel));
+  const p = PAR[sel], e = E[sel], s = etat(sel), d = $("#billet"), v = e.billet || maj(e.ville); d.style.setProperty("--c", couleur(sel));
   let x = 0, b = ""; for (const c of (p.id + p.n + p.cap).repeat(4).slice(0, 44)) { const w = 1 + c.charCodeAt(0) % 3; b += `<path d="M${x} 0h${w}v40h-${w}z"/>`; x += w + 1 + c.charCodeAt(0) % 2; }
   d.innerHTML = `<div class="carton"><div class="bande"><span>Carte d'embarquement</span><span>Cinq Sens Airlines</span></div><div class="g"><div class="trajet"><div><small>De</small><strong>${esc(J.depart) || "Maison"}</strong></div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13.5 10 12V5c0-2 3-2 3 0v6.500l9 1.500v2l-9-.5-.5 5 2.500 1.500V22l-4-.8L7 22v-1l2.500-1.500-.5-5-7 1z" transform="rotate(90 12 12)"/></svg><div><small>À</small><strong>${v}</strong></div></div>
   <dl class="cases"><div><dt>Passager</dt><dd>${esc(J.nom) || "Votre nom"}</dd></div><div><dt>Vol</dt><dd>5S ${100 + p.i}</dd></div><div><dt>Date</dt><dd>${s.date ? enLettres(jour(s.date), { day: "numeric", month: "short", year: "numeric" }) : "À choisir"}</dd></div><div><dt>Porte</dt><dd>Salon</dd></div><div><dt>Siège</dt><dd>Canapé 1A</dd></div><div><dt>Classe</dt><dd>Pantoufles</dd></div></dl></div>
-  <div class="talon">${e ? dessin(e) : drapeau(p, 120)}<b>${p.n}</b><svg class="barres" viewBox="0 0 ${x} 40" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">${b}</svg></div></div>
+  <div class="talon">${dessin(e)}<b>${p.n}</b><svg class="barres" viewBox="0 0 ${x} 40" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">${b}</svg></div></div>
   <div class="dessous"><label>Passager<input class="champ" style="color:#14222B" data-billet="nom" maxlength="30" autocomplete="off" value="${esc(J.nom)}"></label><label>Départ de<input class="champ" style="color:#14222B" data-billet="depart" maxlength="18" autocomplete="off" value="${esc(J.depart)}"></label><button class="go" data-a="embarquer">Fermer</button></div>`;
   if (!d.open) d.showModal();
 };

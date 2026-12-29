@@ -18,7 +18,7 @@
 <main id="app">
   <section id="mer" aria-label="Carte du monde">
     <canvas id="carte"></canvas>
-    <div id="legende" aria-hidden="true"><span class="l1">Escale prête</span><span class="l2">Commencée</span><span class="l3">Déjà voyagé</span><span class="l4">À préparer</span></div>
+    <div id="legende" aria-hidden="true"><span class="l1">Départ prévu</span><span class="l2">Déjà voyagé</span></div>
     <div id="zoom">
       <button data-z="1.7" aria-label="Agrandir la carte">+</button>
       <button data-z="0.59" aria-label="Réduire la carte">−</button>
@@ -31,6 +31,7 @@
 <dialog id="billet"></dialog>
 <script src="carte.js"></script>
 <script src="escales.js"></script>
+<script src="monde.js"></script>
 <script src="app.js"></script>
 <script>try { navigator.serviceWorker?.register("sw.js").catch(() => {}); } catch {}</script>
 </body>
